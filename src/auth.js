@@ -74,27 +74,29 @@ export async function createSession(adminUserId) {
 //   res.setHeader("Set-Cookie", parts.join("; "));
 // }
 export function setSessionCookie(res, token, secure) {
+  const isProd = process.env.NODE_ENV === "production";
   const parts = [
     `${COOKIE_NAME}=${encodeURIComponent(token)}`,
     "Path=/",
     `Max-Age=${SESSION_DAYS * 86400}`,
     "HttpOnly",
-    secure ? "SameSite=None" : "SameSite=Lax",
-    ...(secure ? ["Secure"] : []),
+    isProd ? "SameSite=None" : "SameSite=Lax",
   ];
+  if (isProd) parts.push("Secure");
 
   res.setHeader("Set-Cookie", parts.join("; "));
 }
 
 export function clearSessionCookie(res, secure) {
+  const isProd = process.env.NODE_ENV === "production";
   const parts = [
     `${COOKIE_NAME}=`,
     "Path=/",
     "Max-Age=0",
     "HttpOnly",
-    secure ? "SameSite=None" : "SameSite=Lax",
-    ...(secure ? ["Secure"] : []),
+    isProd ? "SameSite=None" : "SameSite=Lax",
   ];
+  if (isProd) parts.push("Secure");
 
   res.setHeader("Set-Cookie", parts.join("; "));
 }

@@ -8,6 +8,7 @@ const upload=multer({dest:env.uploadDir+"/.tmp",limits:{fileSize:5*1024*1024},fi
 const admin=[requireAuth,requireCsrf];
 const uploadOne=(req,res,next)=>upload.single("image")(req,res,err=>{if(err){if(err instanceof multer.MulterError&&err.code==="LIMIT_FILE_SIZE")return res.status(413).json({success:false,message:"Hero image must be 5 MB or smaller."});return res.status(400).json({success:false,message:err.message||"Invalid hero image upload."});}next();});
 router.get("/hero-slides",publicHeroSlides);
+router.get("/hero",publicHeroSlides);
 router.get("/admin/hero-slides",requireAuth,adminHeroSlides);
 router.post("/admin/hero-slides",...admin,uploadOne,createHeroSlide);
 router.patch("/admin/hero-slides/:id",...admin,uploadOne,updateHeroSlide);
