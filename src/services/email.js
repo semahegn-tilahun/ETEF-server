@@ -45,12 +45,16 @@ export async function sendPasswordResetEmail({ to, resetUrl }) {
       }),
     });
     if (!response.ok) throw new Error(`Email provider returned ${response.status}.`);
-    return;
+    return { delivered: true, devLogged: false };
   }
 
   const { host, port, user, pass, from } = smtpConfig();
   if (!host || !user || !pass || port !== 465) {
-    throw new Error("Password-reset email delivery is not configured. Configure RESEND_API_KEY or SMTP port 465.");
+    if (env.nodeEnv !== "production") {
+      console.log(`\n[ETEF DEV EMAIL] Password Reset Link for ${to}:\n${resetUrl}\n`);
+      return { delivered: false, devLogged: true, resetUrl };
+    }
+    throw new Error("Password-reset email delivery is not configured. Configure RESEND_API_KEY or SMTP_HOST, SMTP_PORT=465, SMTP_USER, SMTP_PASS, MAIL_FROM.");
   }
 
   const socket = tls.connect({ host, port, servername: host });
@@ -82,4 +86,5 @@ export async function sendPasswordResetEmail({ to, resetUrl }) {
   await smtpCommand(socket, body, /^2/);
   await smtpCommand(socket, "QUIT", /^2/).catch(() => {});
   socket.end();
+  return { delivered: true, devLogged: false };
 }

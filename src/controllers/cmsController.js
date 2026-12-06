@@ -1,5 +1,5 @@
 import { query } from "../config/db.js";
-import { cleanString, isValidEmail, isValidUrl, positiveInt } from "../utils.js";
+import { cleanString, isValidEmail, isValidUrl, isUuid, positiveInt } from "../utils.js";
 
 export async function publicFaqs(req,res,next){try{const r=await query(`SELECT id,question_en,answer_en,question_am,answer_am,sort_order FROM faqs WHERE is_published=TRUE ORDER BY sort_order,id`);res.json({success:true,items:r.rows})}catch(e){next(e)}}
 export async function adminFaqs(req,res,next){try{const r=await query(`SELECT * FROM faqs ORDER BY sort_order,id`);res.json({success:true,items:r.rows})}catch(e){next(e)}}
@@ -23,9 +23,43 @@ export async function publicSettings(req,res,next){try{const r=await query("SELE
 export async function adminSettings(req,res,next){try{const r=await query("SELECT setting_key,setting_value FROM site_settings ORDER BY setting_key");res.json({success:true,settings:Object.fromEntries(r.rows.map(x=>[x.setting_key,x.setting_value||""]))})}catch(e){next(e)}}
 export async function updateSettings(req,res,next){try{const allowed=["organization_email","facebook_url","telegram_url","linkedin_url","youtube_url"];const b=req.body||{};for(const key of allowed){if(b[key]!==undefined){const value=cleanString(b[key],1000);if(key==="organization_email"&&value&&!isValidEmail(value))return res.status(400).json({success:false,message:"Invalid organizational email."});if(key.endsWith("_url")&&value&&!isValidUrl(value))return res.status(400).json({success:false,message:`Invalid URL for ${key}.`});await query(`INSERT INTO site_settings(setting_key,setting_value) VALUES($1,$2) ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()`,[key,value])}}res.json({success:true})}catch(e){next(e)}}
 
-export async function listApplications(req,res,next){try{const status=["PENDING","REVIEW","APPROVED","REJECTED"].includes(req.query.status)?req.query.status:null;const r=await query(`SELECT m.*,CASE WHEN m.submitted_at IS NULL THEN NULL ELSE 'ETEF-'||EXTRACT(YEAR FROM m.submitted_at)::int||'-'||RIGHT(REPLACE(m.id::text,'-',''),6) END AS reference FROM membership_applications m ${status?"WHERE status=$1":""} ORDER BY submitted_at DESC LIMIT 100`,status?[status]:[]);res.json({success:true,items:r.rows})}catch(e){next(e)}}
-export async function applicationStats(req,res,next){try{const r=await query(`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='PENDING')::int AS pending,COUNT(*) FILTER(WHERE status='REVIEW')::int AS review,COUNT(*) FILTER(WHERE status='APPROVED')::int AS approved,COUNT(*) FILTER(WHERE status='REJECTED')::int AS rejected FROM membership_applications`);res.json({success:true,stats:r.rows[0]})}catch(e){next(e)}}
-export async function updateApplication(req,res,next){try{const status=String(req.body?.status||"").toUpperCase();if(!["PENDING","REVIEW","APPROVED","REJECTED"].includes(status))return res.status(400).json({success:false,message:"Invalid application status."});const r=await query(`UPDATE membership_applications SET status=$1,reviewed_at=NOW(),reviewed_by=$2 WHERE id=$3 RETURNING *`,[status,req.admin.id,req.params.id]);if(!r.rowCount)return res.status(404).json({success:false,message:"Application not found."});res.json({success:true,item:r.rows[0]})}catch(e){next(e)}}
+export async function listApplications(req,res,next){try{const status=["PENDING","REVIEW","REVISION","APPROVED","REJECTED"].includes(req.query.status)?req.query.status:null;const r=await query(`SELECT m.*,CASE WHEN m.submitted_at IS NULL THEN NULL ELSE 'ETEF-'||EXTRACT(YEAR FROM m.submitted_at)::int||'-'||RIGHT(REPLACE(m.id::text,'-',''),6) END AS reference FROM membership_applications m ${status?"WHERE status=$1":""} ORDER BY submitted_at DESC LIMIT 100`,status?[status]:[]);res.json({success:true,items:r.rows})}catch(e){next(e)}}
+
+export async function listDirectoryMembers(req, res, next) {
+  try {
+    const result = await query(
+      `SELECT m.id, m.organization_name, m.organization_type, m.transport_sector, m.region, m.city,
+              m.phone, m.email, m.member_count, m.vehicle_count, m.directory_status, m.submitted_at,
+              'ETEF-'||EXTRACT(YEAR FROM m.submitted_at)::int||'-'||RIGHT(REPLACE(m.id::text,'-',''),6) AS reference
+       FROM membership_applications m
+       WHERE m.status='APPROVED' AND COALESCE(m.directory_status,'ACTIVE') <> 'ARCHIVED'
+       ORDER BY m.organization_name ASC, m.submitted_at DESC`
+    );
+    res.json({ success: true, items: result.rows });
+  } catch (error) { next(error); }
+}
+
+export async function updateDirectoryMemberStatus(req, res, next) {
+  try {
+    if (!isUuid(req.params.id)) return res.status(400).json({ success: false, message: "Invalid member ID." });
+    const status = String(req.body?.status || "").toUpperCase();
+    if (!["ACTIVE", "SUSPENDED"].includes(status)) {
+      return res.status(400).json({ success: false, message: "Member status must be ACTIVE or SUSPENDED." });
+    }
+    const result = await query(
+      `UPDATE membership_applications
+       SET directory_status=$1
+       WHERE id=$2 AND status='APPROVED'
+       RETURNING id, organization_name, directory_status`,
+      [status, req.params.id]
+    );
+    if (!result.rowCount) return res.status(404).json({ success: false, message: "Approved member not found." });
+    res.json({ success: true, item: result.rows[0] });
+  } catch (error) { next(error); }
+}
+
+export async function applicationStats(req,res,next){try{const r=await query(`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='PENDING')::int AS pending,COUNT(*) FILTER(WHERE status='REVIEW')::int AS review,COUNT(*) FILTER(WHERE status='REVISION')::int AS revision,COUNT(*) FILTER(WHERE status='APPROVED')::int AS approved,COUNT(*) FILTER(WHERE status='REJECTED')::int AS rejected FROM membership_applications`);res.json({success:true,stats:r.rows[0]})}catch(e){next(e)}}
+export async function updateApplication(req,res,next){try{const status=String(req.body?.status||"").toUpperCase();if(!["PENDING","REVIEW","REVISION","APPROVED","REJECTED"].includes(status))return res.status(400).json({success:false,message:"Invalid application status."});const reviewNote=cleanString(req.body?.reviewNote,5000);if(status==="REVISION"&&!reviewNote)return res.status(400).json({success:false,message:"Add a revision note so the applicant knows what to update."});const r=await query(`UPDATE membership_applications SET status=$1,review_note=CASE WHEN $1='REVISION' THEN $2 ELSE NULL END,reviewed_at=NOW(),reviewed_by=$3 WHERE id=$4 RETURNING *`,[status,reviewNote,req.admin.id,req.params.id]);if(!r.rowCount)return res.status(404).json({success:false,message:"Application not found."});res.json({success:true,item:r.rows[0]})}catch(e){next(e)}}
 
 export async function submitMembership(req,res,next){try{const b=req.body||{};const required=["organizationName","organizationType","sector","region","city","address","members","vehicles","manager","managerPhone","email"];for(const k of required)if(!cleanString(b[k]))return res.status(400).json({success:false,message:`${k} is required.`});if(!isValidEmail(cleanString(b.email)))return res.status(400).json({success:false,message:"Valid organization email is required."});const r=await query(`INSERT INTO membership_applications(organization_name,organization_type,transport_sector,region,city,sub_city,woreda,office_address,phone,email,member_count,vehicle_count,general_manager_name,general_manager_phone,general_manager_email,federation_representative_name,federation_representative_phone) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id,submitted_at`,[cleanString(b.organizationName,255),cleanString(b.organizationType,100),cleanString(b.sector,100),cleanString(b.region,120),cleanString(b.city,120),cleanString(b.subCity,120)||null,cleanString(b.woreda,120)||null,cleanString(b.address,5000),cleanString(b.phone,50)||null,cleanString(b.email,255),positiveInt(b.members),positiveInt(b.vehicles),cleanString(b.manager,180),cleanString(b.managerPhone,50),cleanString(b.managerEmail,255)||null,cleanString(b.representative,180)||null,cleanString(b.representativePhone,50)||null]);const row=r.rows[0];const reference=`ETEF-${new Date(row.submitted_at).getFullYear()}-${row.id.replaceAll("-","").slice(-6).toUpperCase()}`;res.status(201).json({success:true,reference,id:row.id,submittedAt:row.submitted_at})}catch(e){next(e)}}
 

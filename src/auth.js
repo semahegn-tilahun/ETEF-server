@@ -100,12 +100,22 @@ export function clearSessionCookie(res, secure) {
 
   res.setHeader("Set-Cookie", parts.join("; "));
 }
+export function validateStrongPassword(password) {
+  const pwd = String(password || "");
+  if (pwd.length < 8) return "Password must be at least 8 characters long.";
+  if (!/[A-Z]/.test(pwd)) return "Password must include at least one uppercase letter.";
+  if (!/[a-z]/.test(pwd)) return "Password must include at least one lowercase letter.";
+  if (!/[0-9]/.test(pwd)) return "Password must include at least one number.";
+  if (!/[^A-Za-z0-9]/.test(pwd)) return "Password must include at least one special character.";
+  return null;
+}
+
 export async function getSession(req) {
   const rawToken = parseCookies(req.headers.cookie || "")[COOKIE_NAME];
   if (!rawToken) return null;
   const result = await query(
     `SELECT s.id AS session_id, s.csrf_token, s.expires_at,
-            u.id, u.full_name, u.email, u.role, u.is_active
+            u.id, u.full_name, u.email, u.role, u.phone, u.avatar_url, u.is_active
      FROM admin_sessions s
      JOIN admin_users u ON u.id = s.admin_user_id
      WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.is_active = TRUE`,

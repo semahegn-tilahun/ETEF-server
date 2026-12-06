@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { requireAuth, requireCsrf } from "../auth.js";
+import { auditMutation } from "../services/audit.js";
 import * as c from "../controllers/cmsController.js";
 
 const router = Router();
-const admin = [requireAuth, requireCsrf];
+const admin = [requireAuth, requireCsrf, auditMutation];
 
 router.get("/faqs", c.publicFaqs);
 router.get("/vacancies", c.publicVacancies);
@@ -38,6 +39,8 @@ router.patch("/admin/content/:key", ...admin, c.updateContent);
 router.put("/admin/settings", ...admin, c.updateSettings);
 
 router.get("/admin/applications", requireAuth, c.listApplications);
+router.get("/admin/members", requireAuth, c.listDirectoryMembers);
+router.patch("/admin/members/:id/status", ...admin, c.updateDirectoryMemberStatus);
 router.get("/admin/application-stats", requireAuth, c.applicationStats);
 router.patch("/admin/applications/:id", ...admin, c.updateApplication);
 export default router;

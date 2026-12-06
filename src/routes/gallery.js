@@ -2,6 +2,7 @@ import { Router } from "express";
 import multer from "multer";
 import env from "../config/env.js";
 import { requireAuth, requireCsrf } from "../auth.js";
+import { auditMutation } from "../services/audit.js";
 import { listAlbumItems, uploadAlbumItems, deleteAlbumItem, setAlbumCover, updateAlbumItem, deleteAlbum } from "../controllers/galleryController.js";
 
 const router = Router();
@@ -14,7 +15,7 @@ const upload = multer({
   },
 });
 
-const admin = [requireAuth, requireCsrf];
+const admin = [requireAuth, requireCsrf, auditMutation];
 router.get("/admin/gallery/albums/:albumId/items", requireAuth, listAlbumItems);
 router.delete("/admin/gallery/albums/:id", ...admin, deleteAlbum);
 router.post("/admin/gallery/albums/:albumId/items", ...admin, (req, res, next) => upload.array("photos", 10)(req, res, (error) => {

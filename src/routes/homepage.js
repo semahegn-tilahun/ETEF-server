@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query } from '../config/db.js';
 import { requireAuth, requireCsrf } from '../auth.js';
+import { auditMutation } from "../services/audit.js";
 const router = Router();
 const allowed = new Set(['hero', 'coverage', 'services', 'partners', 'faq']);
 const clean = (value) => String(value ?? '').trim().slice(0, 2000);
@@ -23,7 +24,7 @@ router.get('/homepage', async (req,res,next) => {try {
 router.get('/admin/homepage',requireAuth,async(req,res,next)=>{try{
   const r=await query('SELECT * FROM homepage_sections ORDER BY section_key');res.json({success:true,items:r.rows});
 }catch(e){next(e)}});
-router.put('/admin/homepage/:key',requireAuth,requireCsrf,async(req,res,next)=>{try{
+router.put('/admin/homepage/:key',requireAuth,requireCsrf,auditMutation,async(req,res,next)=>{try{
   const key=req.params.key; if(!allowed.has(key))return res.status(404).json({success:false,message:'Unknown section'});
   const data=validate(key,req.body); if(!data)return res.status(400).json({success:false,message:'Invalid section data'});
   const publish=req.query.publish==='true';
@@ -31,7 +32,7 @@ router.put('/admin/homepage/:key',requireAuth,requireCsrf,async(req,res,next)=>{
   if(!r.rowCount)return res.status(404).json({success:false,message:'Section not configured'});
   res.json({success:true,item:r.rows[0]});
 }catch(e){next(e)}});
-router.post('/admin/homepage/:key/publish',requireAuth,requireCsrf,async(req,res,next)=>{try{
+router.post('/admin/homepage/:key/publish',requireAuth,requireCsrf,auditMutation,async(req,res,next)=>{try{
   if(!allowed.has(req.params.key))return res.status(404).json({success:false});
   const r=await query('UPDATE homepage_sections SET published=draft,published_at=NOW(),updated_at=NOW(),updated_by=$1 WHERE section_key=$2 RETURNING *',[req.admin.id,req.params.key]);
   if(!r.rowCount)return res.status(404).json({success:false});res.json({success:true,item:r.rows[0]});

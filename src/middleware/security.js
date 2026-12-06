@@ -12,7 +12,7 @@ function clientIp(req) {
 }
 
 function allow(key, limit, windowMs = WINDOW_MS) {
-  if (env.NODE_ENV !== "production") return true;
+  if (env.nodeEnv !== "production") return true;
   const now = Date.now();
   const item = buckets.get(key);
   if (!item || now >= item.resetAt) {

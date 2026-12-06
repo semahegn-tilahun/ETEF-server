@@ -25,6 +25,7 @@ const env = {
   clientOrigin: configuredOrigins[0] || "http://localhost:5173",
   dbPoolMax: Math.min(Math.max(Number(process.env.DB_POOL_MAX || 5), 1), 10),
   uploadDir: process.env.UPLOAD_DIR || "uploads",
+  privateUploadDir: process.env.PRIVATE_UPLOAD_DIR || "private_uploads",
   maxUploadBytes: Number(process.env.MAX_UPLOAD_BYTES || 5242880),
   trustProxy: process.env.TRUST_PROXY === "1" || process.env.TRUST_PROXY === "true",
   clientResetUrl: process.env.CLIENT_RESET_URL || `${configuredOrigins[0] || "http://localhost:5173"}/admin/reset-password`,

@@ -33,7 +33,13 @@ CREATE TABLE IF NOT EXISTS membership_applications (
   status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
   submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   reviewed_at TIMESTAMPTZ,
-  reviewed_by UUID REFERENCES admin_users(id) ON DELETE SET NULL
+  reviewed_by UUID REFERENCES admin_users(id) ON DELETE SET NULL,
+  user_id UUID,
+  form_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  review_note TEXT,
+  directory_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+  signature_path VARCHAR(255),
+  seal_path VARCHAR(255)
 );
 
 CREATE TABLE IF NOT EXISTS faqs (
@@ -146,3 +152,72 @@ ON CONFLICT (content_key) DO NOTHING;
 INSERT INTO site_content (content_key,title_en,title_am,body_en,body_am) VALUES
 ('mission','Mission','ተልዕኮ','ETEF will work to safeguard the Economical, legal, social and other rights and benefits of its members and supporting the performance of its members by delivering different trainings, education and legal support using current technologies and working with its local, international and social partners towards Industrial peace.','ETEF የአባላቱን ኢኮኖሚያዊ፣ ሕጋዊ፣ ማህበራዊና ሌሎች መብቶችና ጥቅሞች ለመጠበቅ እና በሥልጠና፣ ትምህርት፣ የሕግ ድጋፍ፣ ዘመናዊ ቴክኖሎጂና ከአገር ውስጥ፣ ከዓለም አቀፍ እና ከማህበራዊ አጋሮች ጋር በመስራት የኢንዱስትሪ ሰላምን ለማስፈን ይሰራል.')
 ON CONFLICT (content_key) DO NOTHING;
+
+
+-- Admin profile, secure reset, shared CMS content, and member portal structures.
+ALTER TABLE admin_users
+  ADD COLUMN IF NOT EXISTS phone VARCHAR(50),
+  ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+
+CREATE TABLE IF NOT EXISTS admin_password_reset_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  admin_user_id UUID NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_admin_password_reset_tokens_user ON admin_password_reset_tokens(admin_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_password_reset_tokens_expiry ON admin_password_reset_tokens(expires_at);
+
+CREATE TABLE IF NOT EXISTS admin_content_store (
+  collection_key VARCHAR(80) PRIMARY KEY,
+  content JSONB NOT NULL,
+  updated_by UUID REFERENCES admin_users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS contact_inquiries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  full_name VARCHAR(180) NOT NULL,
+  email VARCHAR(320) NOT NULL,
+  phone VARCHAR(50) NOT NULL,
+  subject VARCHAR(255) NOT NULL DEFAULT 'Website Contact Form',
+  message TEXT NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'READ', 'REPLIED')),
+  admin_note TEXT,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_contact_inquiries_status_date ON contact_inquiries(status, submitted_at DESC);
+
+CREATE TABLE IF NOT EXISTS member_users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  full_name VARCHAR(150) NOT NULL,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  phone VARCHAR(50),
+  organization_name VARCHAR(255),
+  password_hash TEXT NOT NULL,
+  status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS member_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  member_user_id UUID NOT NULL REFERENCES member_users(id) ON DELETE CASCADE,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_member_sessions_token_hash ON member_sessions(token_hash);
+CREATE INDEX IF NOT EXISTS idx_membership_applications_user_date ON membership_applications(user_id, submitted_at DESC);
+
+
+CREATE TABLE IF NOT EXISTS membership_document_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  application_id UUID NOT NULL REFERENCES membership_applications(id) ON DELETE CASCADE,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_membership_document_tokens_expiry ON membership_document_tokens(expires_at);
