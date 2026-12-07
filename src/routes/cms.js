@@ -12,6 +12,7 @@ router.get("/news", c.publicNews);
 router.get("/gallery/albums", c.publicAlbums);
 router.get("/settings", c.publicSettings);
 router.get("/content", c.publicContent);
+router.post("/public/translate", c.publicTranslate);
 router.post("/membership/applications", c.submitMembership);
 
 router.get("/admin/faqs", requireAuth, c.adminFaqs);

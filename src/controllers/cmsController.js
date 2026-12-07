@@ -129,3 +129,68 @@ export async function adminNews(req,res,next){try{const r=await query(`SELECT * 
 export async function createNews(req,res,next){try{const b=req.body||{},title=cleanString(b.titleEn,255);if(!title)return res.status(400).json({success:false,message:"English news title is required."});const published=Boolean(b.isPublished);const r=await query(`INSERT INTO news_posts(title_en,title_am,excerpt_en,excerpt_am,body_en,body_am,is_published,published_at,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,[title,cleanString(b.titleAm,255)||null,cleanString(b.excerptEn,2000)||null,cleanString(b.excerptAm,2000)||null,cleanString(b.bodyEn,30000)||null,cleanString(b.bodyAm,30000)||null,published,published?new Date():null,req.admin.id]);res.status(201).json({success:true,item:r.rows[0]})}catch(e){next(e)}}
 export async function updateNews(req,res,next){try{const b=req.body||{},published=typeof b.isPublished==='boolean'?b.isPublished:null;const r=await query(`UPDATE news_posts SET title_en=COALESCE(NULLIF($1,''),title_en),title_am=NULLIF($2,''),excerpt_en=NULLIF($3,''),excerpt_am=NULLIF($4,''),body_en=NULLIF($5,''),body_am=NULLIF($6,''),is_published=COALESCE($7,is_published),published_at=CASE WHEN $7=TRUE AND published_at IS NULL THEN NOW() WHEN $7=FALSE THEN NULL ELSE published_at END,updated_at=NOW(),updated_by=$8 WHERE id=$9 RETURNING *`,[cleanString(b.titleEn,255),cleanString(b.titleAm,255),cleanString(b.excerptEn,2000),cleanString(b.excerptAm,2000),cleanString(b.bodyEn,30000),cleanString(b.bodyAm,30000),published,req.admin.id,req.params.id]);if(!r.rowCount)return res.status(404).json({success:false,message:'News post not found.'});res.json({success:true,item:r.rows[0]})}catch(e){next(e)}}
 export async function deleteNews(req,res,next){try{const r=await query('DELETE FROM news_posts WHERE id=$1 RETURNING id',[req.params.id]);if(!r.rowCount)return res.status(404).json({success:false,message:'News post not found.'});res.json({success:true})}catch(e){next(e)}}
+
+const translationCache = new Map();
+
+async function translateSingleText(text, sourceLang, targetLang) {
+  const clean = cleanString(text, 4000);
+  if (!clean || sourceLang === targetLang) return clean;
+  const cacheKey = `${sourceLang}:${targetLang}:${clean}`;
+  if (translationCache.has(cacheKey)) return translationCache.get(cacheKey);
+
+  let translated = clean;
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3500);
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(clean)}`;
+    const r = await fetch(url, { signal: controller.signal });
+    clearTimeout(timeout);
+    if (r.ok) {
+      const data = await r.json().catch(() => null);
+      if (Array.isArray(data?.[0])) {
+        const joined = data[0].map((part) => (Array.isArray(part) ? String(part[0] || "") : "")).join("").trim();
+        if (joined) translated = joined;
+      }
+    }
+  } catch {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 3000);
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean.slice(0, 500))}&langpair=${encodeURIComponent(sourceLang)}|${encodeURIComponent(targetLang)}`;
+      const r = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeout);
+      if (r.ok) {
+        const data = await r.json().catch(() => null);
+        const candidate = cleanString(data?.responseData?.translatedText || "", 4000);
+        if (candidate && candidate !== clean) translated = candidate;
+      }
+    } catch {
+      // Keep original text on offline/network error
+    }
+  }
+
+  if (translationCache.size >= 1000) {
+    const firstKey = translationCache.keys().next().value;
+    if (firstKey) translationCache.delete(firstKey);
+  }
+  translationCache.set(cacheKey, translated);
+  return translated;
+}
+
+export async function publicTranslate(req, res, next) {
+  try {
+    const rawTexts = Array.isArray(req.body?.texts) ? req.body.texts : [];
+    const sourceLang = req.body?.sourceLang === "am" ? "am" : "en";
+    const targetLang = req.body?.targetLang === "am" ? "am" : "en";
+    if (rawTexts.length === 0) {
+      return res.json({ success: true, translations: [] });
+    }
+    const capped = rawTexts.slice(0, 40).map((t) => cleanString(t, 4000));
+    const translations = await Promise.all(
+      capped.map((t) => translateSingleText(t, sourceLang, targetLang))
+    );
+    res.json({ success: true, translations });
+  } catch (e) {
+    next(e);
+  }
+}
