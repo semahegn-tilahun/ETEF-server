@@ -187,6 +187,9 @@ def generate_single_page_docx():
     targets = [
         "client/public/downloads/ቅጽ.docx",
         "client/public/downloads/ETEF_Membership_Registration_Form.docx",
+        "client/public/downloads/qts.docx",
+        "client/public/documents/ETEF_Membership_Form.docx",
+        "client/public/ETEF_Registration_Form.docx",
         "client/public/form.docx"
     ]
     for target in targets:
@@ -207,36 +210,49 @@ def generate_single_page_pdf():
 <style>
   @page {{
     size: A4 portrait;
-    margin: 10mm 15mm 10mm 15mm;
+    margin: 10mm 14mm 10mm 14mm;
   }}
   * {{
     box-sizing: border-box;
     margin: 0;
     padding: 0;
   }}
-  body {{
-    font-family: 'Segoe UI', 'Nyala', 'Abyssinica SIL', sans-serif;
+  html, body {{
+    font-family: 'Nyala', 'Noto Sans Ethiopic', 'Abyssinica SIL', 'Segoe UI', sans-serif;
     color: #0f172a;
-    font-size: 9pt;
-    line-height: 1.4;
+    font-size: 9.6pt;
+    line-height: 1.52;
     background: #fff;
     width: 100%;
-    height: 100%;
+    height: 276mm;
+  }}
+  .page-sheet {{
+    width: 100%;
+    min-height: 276mm;
+    height: 276mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }}
+  .page-main {{
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
   }}
   .header-table {{
     width: 100%;
     border-collapse: collapse;
-    margin-bottom: 4px;
+    margin-bottom: 6px;
   }}
   .header-table td {{
     vertical-align: middle;
   }}
   .logo-cell {{
-    width: 62px;
+    width: 64px;
   }}
   .logo-img {{
-    width: 56px;
-    height: 56px;
+    width: 58px;
+    height: 58px;
     object-fit: contain;
     display: block;
   }}
@@ -244,77 +260,82 @@ def generate_single_page_pdf():
     padding-left: 10px;
   }}
   .org-title-am {{
-    font-size: 13pt;
+    font-size: 14pt;
     font-weight: 800;
     color: #00158a;
-    line-height: 1.15;
+    line-height: 1.2;
   }}
   .org-title-en {{
-    font-size: 8.5pt;
+    font-size: 8.8pt;
     font-weight: 700;
     color: #1e293b;
     letter-spacing: 0.3px;
+    margin-top: 2px;
   }}
   .org-sub {{
-    font-size: 7.5pt;
+    font-size: 7.8pt;
     color: #64748b;
+    margin-top: 2px;
   }}
   .ref-cell {{
     text-align: right;
-    font-size: 7.5pt;
+    font-size: 7.8pt;
     color: #64748b;
     font-weight: 600;
+    white-space: nowrap;
+    line-height: 1.45;
   }}
   .blue-divider {{
     border: none;
     border-top: 1.5px solid #00158a;
-    margin: 4px 0 7px 0;
+    margin: 6px 0 12px 0;
   }}
   .doc-title {{
     text-align: center;
-    font-size: 12pt;
+    font-size: 13pt;
     font-weight: 800;
     color: #00158a;
-    margin-bottom: 8px;
+    margin-bottom: 14px;
     letter-spacing: -0.2px;
   }}
   .content-section {{
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 10px;
   }}
   .line-row {{
-    font-size: 8.8pt;
+    font-size: 9.4pt;
     color: #1e293b;
-    white-space: pre-wrap;
-    letter-spacing: -0.1px;
+    white-space: normal;
+    line-height: 1.55;
   }}
   .line-bold {{
     font-weight: 700;
     color: #00158a;
-    margin-top: 4px;
-    font-size: 9.2pt;
+    margin-top: 8px;
+    font-size: 9.8pt;
   }}
   .board-item {{
     padding-left: 12px;
-    font-size: 8.4pt;
-    line-height: 1.3;
+    font-size: 9pt;
+    line-height: 1.55;
   }}
   .indent-line {{
     padding-left: 24px;
-    font-size: 8.6pt;
+    font-size: 9.1pt;
+    line-height: 1.55;
   }}
   .bottom-table {{
     width: 100%;
-    margin-top: 6px;
+    margin-top: 20px;
   }}
   .seal-box {{
     border: 1.5px dashed #00158a;
     background: #f8fafc;
     color: #00158a;
-    font-size: 8pt;
+    font-size: 8.5pt;
     font-weight: 700;
-    padding: 8px 18px;
+    padding: 12px 22px;
     text-align: center;
     display: inline-block;
     border-radius: 4px;
@@ -322,16 +343,18 @@ def generate_single_page_pdf():
   .chk-row {{
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: 6px 10px;
     width: 100%;
-    margin: 2px 0;
+    margin: 3px 0;
   }}
   .chk-item {{
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 8.8pt;
+    font-size: 8.7pt;
     white-space: nowrap;
   }}
   .chk-box {{
@@ -343,103 +366,113 @@ def generate_single_page_pdf():
     background: #fff;
     flex-shrink: 0;
   }}
+  .page-footer {{
+    margin-top: auto;
+    padding-top: 4px;
+    width: 100%;
+    flex-shrink: 0;
+  }}
   .footer-divider {{
     border: none;
     border-top: 1px solid #cbd5e1;
-    margin: 10px 0 4px 0;
+    margin: 0 0 5px 0;
   }}
   .footer-text {{
     text-align: center;
-    font-size: 7.2pt;
+    font-size: 7.4pt;
     color: #64748b;
-    line-height: 1.25;
+    line-height: 1.35;
   }}
 </style>
 </head>
 <body>
-
-  <!-- HEADER -->
-  <table class="header-table">
-    <tr>
-      <td class="logo-cell">
-        <img src="data:image/png;base64,{logo_b64}" class="logo-img" alt="ETEF Logo" />
-      </td>
-      <td class="title-cell">
-        <div class="org-title-am">የኢትዮጵያ ትራንስፖርት አሠሪዎች ፌዴሬሽን</div>
-        <div class="org-title-en">ETHIOPIAN TRANSPORT EMPLOYERS' FEDERATION</div>
-        <div class="org-sub">በኢፌዲሪ የሥራና ክህሎት ሚኒስቴር በአዋጅ ቁጥር 1156/2011 መሠረት የተመዘገበ ይፋዊ አሠሪዎች ፌዴሬሽን</div>
-      </td>
-      <td class="ref-cell">
-        <div>Ref: ETEF/MEM/REG-001</div>
-        <div>ቅጽ / Form 001</div>
-      </td>
-    </tr>
-  </table>
-
-  <hr class="blue-divider" />
-
-  <!-- DOCUMENT TITLE -->
-  <div class="doc-title">የትራንስፖርት ድርጅቶች የአባልነት መሙያ ቅጽ</div>
-
-  <!-- EXACT CONTENT BODY -->
-  <div class="content-section">
-    <div class="line-row">የአክሲዮን ማኅበሩ/ትራንስፖርት ድርጅቱ ስም ---------------------------------------------------------------------------------</div>
-    <div class="line-row">አድራሻ ክልል ----------------------------------------     ከተማ ----------------------------------------</div>
-    <div class="line-row">ክ/ከተማ ---------------------------------------------     ወረዳ ----------------------------------------</div>
-    <div class="line-row">ስልክ -------------------------------------------------     ኢ-ሜይል -----------------------------------</div>
-    <div class="line-row">ልዩ ቦታ ------------------------------------------------------------------------------------------------------------</div>
-    
-    <div class="line-row line-bold">የተሰማራበት የትራንስፖርት ዘርፍ</div>
-    <div class="chk-row">
-      <span class="chk-item"><span class="chk-box"></span>ደረቅ ጭነት</span>
-      <span class="chk-item"><span class="chk-box"></span>አገር አቋ.የሕ.</span>
-      <span class="chk-item"><span class="chk-box"></span>ፈሳሽ</span>
-      <span class="chk-item"><span class="chk-box"></span>ታክሲ</span>
-      <span class="chk-item"><span class="chk-box"></span>ማንሻና መጎተቻ</span>
-    </div>
-    <div class="chk-row" style="margin-top: 1px;">
-      <span class="chk-item" style="width: 100%;"><span class="chk-box"></span>ሌላ ----------------------------------------------------------------------------------------------------------------</span>
-    </div>
-    <div class="line-row">የአባላቱ ብዛት ----------------------------         የተሸከርካሪ ብዛት ----------------------------</div>
-
-    <div class="line-row line-bold">4.  የድርጅቱ የዳይሬክተሮች ቦርድ አባላት ስም፣የሥራ ድርሻና ስልክ ቁጥር</div>
-    <div class="line-row board-item">4.1  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
-    <div class="line-row board-item">4.2  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
-    <div class="line-row board-item">4.3  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
-    <div class="line-row board-item">4.4  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
-    <div class="line-row board-item">4.5  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
-    <div class="line-row board-item">4.6  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
-    <div class="line-row board-item">4.7  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
-
-    <div class="line-row line-bold">5.  የዋና ሥራ አስኪያጅ ስም -----------------------------------------------------------------------------</div>
-    <div class="line-row indent-line">ስልክ ----------------------------------------    ተለዋጭ ----------------------------------------</div>
-    <div class="line-row indent-line">ኢ-ሜይል ---------------------------------------------------------------------------------------</div>
-
-    <div class="line-row line-bold">የአክሲዮን ማኅበሩን/ድርጅቱ በፌዴሬሽኑ የሚወክል የሥራ ኃላፊ ስም ---------------------------------------</div>
-    <div class="line-row indent-line">ስልክ ----------------------------------------    ተለዋጭ ----------------------------------------</div>
-    <div class="line-row indent-line">ኢ-ሜይል ---------------------------------------------------------------------------------------</div>
-
-    <div class="line-row">የአክሲዮን ማኅበሩ/ትራንስፖርት ድርጅቱ ስም --------------------      ፊርማና -------------------------------------</div>
-    
-    <table class="bottom-table">
+<div class="page-sheet">
+  <div class="page-main">
+    <!-- HEADER -->
+    <table class="header-table">
       <tr>
-        <td style="vertical-align: middle;">
-          <div class="line-row">ቀን ----------------------------------------</div>
+        <td class="logo-cell">
+          <img src="data:image/png;base64,{logo_b64}" class="logo-img" alt="ETEF Logo" />
         </td>
-        <td style="text-align: right; vertical-align: middle;">
-          <div class="seal-box">የድርጅቱ ማኅተም / Official Stamp</div>
+        <td class="title-cell">
+          <div class="org-title-am">የኢትዮጵያ ትራንስፖርት አሠሪዎች ፌዴሬሽን</div>
+          <div class="org-title-en">ETHIOPIAN TRANSPORT EMPLOYERS' FEDERATION</div>
+          <div class="org-sub">በኢፌዲሪ የሥራና ክህሎት ሚኒስቴር በአዋጅ ቁጥር 1156/2011 መሠረት የተመዘገበ ይፋዊ አሠሪዎች ፌዴሬሽን</div>
+        </td>
+        <td class="ref-cell">
+          <div>Ref: ETEF/MEM/REG-001</div>
+          <div>ቅጽ / Form 001</div>
         </td>
       </tr>
     </table>
+
+    <hr class="blue-divider" />
+
+    <!-- DOCUMENT TITLE -->
+    <div class="doc-title">የትራንስፖርት ድርጅቶች የአባልነት መሙያ ቅጽ</div>
+
+    <!-- EXACT CONTENT BODY -->
+    <div class="content-section">
+      <div class="line-row">የአክሲዮን ማኅበሩ/ትራንስፖርት ድርጅቱ ስም ---------------------------------------------------------------------------------</div>
+      <div class="line-row">አድራሻ ክልል ----------------------------------------     ከተማ ----------------------------------------</div>
+      <div class="line-row">ክ/ከተማ ---------------------------------------------     ወረዳ ----------------------------------------</div>
+      <div class="line-row">ስልክ -------------------------------------------------     ኢ-ሜይል -----------------------------------</div>
+      <div class="line-row">ልዩ ቦታ ------------------------------------------------------------------------------------------------------------</div>
+      
+      <div class="line-row line-bold">የተሰማራበት የትራንስፖርት ዘርፍ</div>
+      <div class="chk-row">
+        <span class="chk-item"><span class="chk-box"></span>ደረቅ ጭነት</span>
+        <span class="chk-item"><span class="chk-box"></span>አገር አቋ.የሕ.</span>
+        <span class="chk-item"><span class="chk-box"></span>ፈሳሽ</span>
+        <span class="chk-item"><span class="chk-box"></span>ታክሲ</span>
+        <span class="chk-item"><span class="chk-box"></span>ማንሻና መጎተቻ</span>
+      </div>
+      <div class="chk-row" style="margin-top: 1px;">
+        <span class="chk-item" style="width: 100%;"><span class="chk-box"></span>ሌላ -------------------------------------------------------------------------------------------------------------</span>
+      </div>
+      <div class="line-row">የአባላቱ ብዛት ----------------------------         የተሸከርካሪ ብዛት ----------------------------</div>
+
+      <div class="line-row line-bold">4.  የድርጅቱ የዳይሬክተሮች ቦርድ አባላት ስም፣የሥራ ድርሻና ስልክ ቁጥር</div>
+      <div class="line-row board-item">4.1  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
+      <div class="line-row board-item">4.2  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
+      <div class="line-row board-item">4.3  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
+      <div class="line-row board-item">4.4  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
+      <div class="line-row board-item">4.5  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
+      <div class="line-row board-item">4.6  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
+      <div class="line-row board-item">4.7  ስም --------------------------------- የሥራ ድርሻ ------------------------- ስልክ ------------------------</div>
+
+      <div class="line-row line-bold">5.  የዋና ሥራ አስኪያጅ ስም -----------------------------------------------------------------------------</div>
+      <div class="line-row indent-line">ስልክ ----------------------------------------    ተለዋጭ ----------------------------------------</div>
+      <div class="line-row indent-line">ኢ-ሜይል ---------------------------------------------------------------------------------------</div>
+
+      <div class="line-row line-bold">የአክሲዮን ማኅበሩን/ድርጅቱ በፌዴሬሽኑ የሚወክል የሥራ ኃላፊ ስም ---------------------------------------</div>
+      <div class="line-row indent-line">ስልክ ----------------------------------------    ተለዋጭ ----------------------------------------</div>
+      <div class="line-row indent-line">ኢ-ሜይል ---------------------------------------------------------------------------------------</div>
+
+      <div class="line-row">የአክሲዮን ማኅበሩ/ትራንስፖርት ድርጅቱ ስም --------------------      ፊርማ -------------------------------------</div>
+      
+      <table class="bottom-table">
+        <tr>
+          <td style="vertical-align: middle;">
+            <div class="line-row">ቀን ----------------------------------------</div>
+          </td>
+          <td style="text-align: right; vertical-align: middle;">
+            <div class="seal-box">የድርጅቱ ማኅተም / Official Stamp</div>
+          </td>
+        </tr>
+      </table>
+    </div>
   </div>
 
-  <!-- FOOTER -->
-  <hr class="footer-divider" />
-  <div class="footer-text">
-    አድራሻ፡ ሻገር ሲቲ ሕንፃ 3ኛ ፎቅ ቢሮ ቁጥር 301፣ ቃሊቲ፣ አዲስ አበባ | ስልክ፡ +251 980 724 573 | ኢ-ሜይል፡ etef@etef.org.et | www.etef.org.et<br/>
-    በኢፌዲሪ የሥራና ክህሎት ሚኒስቴር በአዋጅ ቁጥር 1156/2011 መሠረት የተመዘገበ ይፋዊ አሠሪዎች ፌዴሬሽን · Single A4 Page Registration Form
-  </div>
-
+  <!-- FOOTER ANCHORED AT BOTTOM OF A4 PAGE -->
+  <footer class="page-footer">
+    <hr class="footer-divider" />
+    <div class="footer-text">
+      አድራሻ፡ ሻገር ሲቲ ሕንፃ 3ኛ ፎቅ ቢሮ ቁጥር 301፣ ቃሊቲ፣ አዲስ አበባ | ስልክ፡ +251 980 724 573 | ኢ-ሜይል፡ etef@etef.org.et | www.etef.org.et<br/>
+      በኢፌዲሪ የሥራና ክህሎት ሚኒስቴር በአዋጅ ቁጥር 1156/2011 መሠረት የተመዘገበ ይፋዊ አሠሪዎች ፌዴሬሽን · Single A4 Page Registration Form
+    </div>
+  </footer>
+</div>
 </body>
 </html>"""
 
@@ -452,7 +485,9 @@ def generate_single_page_pdf():
 
     pdf_targets = [
         os.path.abspath("client/public/ETEF-Membership-Form.pdf"),
-        os.path.abspath("client/public/downloads/ETEF-Membership-Form.pdf")
+        os.path.abspath("client/public/downloads/ETEF-Membership-Form.pdf"),
+        os.path.abspath("client/public/public/ETEF-Membership-Form.pdf"),
+        os.path.abspath("client/public/documents/ETEF_Membership_Registration_Form.pdf")
     ]
 
     primary_pdf = pdf_targets[0]
@@ -472,8 +507,10 @@ def generate_single_page_pdf():
     subprocess.run(cmd, check=True)
     print(f"Primary PDF Generated: {primary_pdf} ({os.path.getsize(primary_pdf)} bytes)")
 
-    shutil.copyfile(primary_pdf, pdf_targets[1])
-    print(f"Copied PDF to: {pdf_targets[1]}")
+    for copy_target in pdf_targets[1:]:
+        os.makedirs(os.path.dirname(copy_target), exist_ok=True)
+        shutil.copyfile(primary_pdf, copy_target)
+        print(f"Copied PDF to: {copy_target}")
 
 if __name__ == "__main__":
     generate_single_page_docx()
