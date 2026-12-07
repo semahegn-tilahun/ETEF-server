@@ -59,13 +59,10 @@ async function ensureAdminSchemaExtensions() {
 app.disable("x-powered-by");
 app.set("trust proxy", env.trustProxy);
 app.use(requestId);
-app.use(requestRateLimit);
-app.use(sameOriginForStateChanges);
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors({
   origin(origin, callback) {
-    const normalized = String(origin || "").replace(/\/$/, "");
-    if (!origin || env.allowedOrigins.includes(normalized)) {
+    if (env.isAllowedOrigin(origin)) {
       return callback(null, true);
     }
     // Keep rejected origins as a normal CORS denial rather than throwing an
@@ -76,6 +73,8 @@ app.use(cors({
   methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "X-CSRF-Token", "X-Request-ID", "Authorization", "X-Member-Token"],
 }));
+app.use(requestRateLimit);
+app.use(sameOriginForStateChanges);
 app.use(express.json({ limit: "8mb" }));
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 app.use("/uploads", express.static(env.uploadDir, {

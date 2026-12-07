@@ -58,8 +58,7 @@ export function sameOriginForStateChanges(req, res, next) {
   const origin = req.get("Origin");
   if (!origin) return next();
 
-  const normalizedOrigin = origin.replace(/\/$/, "");
-  if (!env.allowedOrigins.includes(normalizedOrigin)) {
+  if (!env.isAllowedOrigin(origin)) {
     return res.status(403).json({ success: false, message: "Origin not allowed.", requestId: req.requestId });
   }
   next();

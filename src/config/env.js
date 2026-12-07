@@ -11,17 +11,39 @@ const configuredOrigins = parseOrigins(
   process.env.CLIENT_ORIGINS || process.env.CLIENT_ORIGIN || process.env.CORS_ORIGIN,
 );
 
+const defaultProductionOrigins = [
+  "https://etef.vercel.app",
+  "https://etef.admin.azaelprinting.com",
+  "https://etef.org.et",
+  "https://www.etef.org.et",
+];
+
 const nodeEnv = process.env.NODE_ENV || "development";
 const developmentOrigins = nodeEnv === "development"
   ? ["http://localhost:5173", "http://127.0.0.1:5173"]
   : [];
-const allowedOrigins = [...new Set([...(configuredOrigins.length ? configuredOrigins : ["http://localhost:5173"]), ...developmentOrigins])];
+const allowedOrigins = [
+  ...new Set([
+    ...(configuredOrigins.length ? configuredOrigins : ["http://localhost:5173"]),
+    ...defaultProductionOrigins,
+    ...developmentOrigins,
+  ]),
+];
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  const normalized = String(origin).trim().replace(/\/$/, "");
+  if (allowedOrigins.includes(normalized)) return true;
+  if (/^https:\/\/etef(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(normalized)) return true;
+  return false;
+}
 
 const env = {
   nodeEnv,
   port: Number(process.env.PORT || 5000),
   databaseUrl: process.env.DATABASE_URL,
   allowedOrigins,
+  isAllowedOrigin,
   clientOrigin: configuredOrigins[0] || "http://localhost:5173",
   dbPoolMax: Math.min(Math.max(Number(process.env.DB_POOL_MAX || 5), 1), 10),
   uploadDir: process.env.UPLOAD_DIR || "uploads",
