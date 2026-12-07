@@ -59,7 +59,38 @@ export async function updateDirectoryMemberStatus(req, res, next) {
 }
 
 export async function applicationStats(req,res,next){try{const r=await query(`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='PENDING')::int AS pending,COUNT(*) FILTER(WHERE status='REVIEW')::int AS review,COUNT(*) FILTER(WHERE status='REVISION')::int AS revision,COUNT(*) FILTER(WHERE status='APPROVED')::int AS approved,COUNT(*) FILTER(WHERE status='REJECTED')::int AS rejected FROM membership_applications`);res.json({success:true,stats:r.rows[0]})}catch(e){next(e)}}
-export async function updateApplication(req,res,next){try{const status=String(req.body?.status||"").toUpperCase();if(!["PENDING","REVIEW","REVISION","APPROVED","REJECTED"].includes(status))return res.status(400).json({success:false,message:"Invalid application status."});const reviewNote=cleanString(req.body?.reviewNote,5000);if(status==="REVISION"&&!reviewNote)return res.status(400).json({success:false,message:"Add a revision note so the applicant knows what to update."});const r=await query(`UPDATE membership_applications SET status=$1,review_note=CASE WHEN $1='REVISION' THEN $2 ELSE NULL END,reviewed_at=NOW(),reviewed_by=$3 WHERE id=$4 RETURNING *`,[status,reviewNote,req.admin.id,req.params.id]);if(!r.rowCount)return res.status(404).json({success:false,message:"Application not found."});res.json({success:true,item:r.rows[0]})}catch(e){next(e)}}
+export async function updateApplication(req, res, next) {
+  try {
+    if (!isUuid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid application ID." });
+    }
+    const status = String(req.body?.status || "").toUpperCase();
+    if (!["PENDING", "REVIEW", "REVISION", "APPROVED", "REJECTED"].includes(status)) {
+      return res.status(400).json({ success: false, message: "Invalid application status." });
+    }
+    const reviewNote = cleanString(req.body?.reviewNote, 5000);
+    if (status === "REVISION" && !reviewNote) {
+      return res.status(400).json({ success: false, message: "Add a revision note so the applicant knows what to update." });
+    }
+    const noteToSave = status === "REVISION" ? reviewNote : null;
+    const r = await query(
+      `UPDATE membership_applications
+       SET status = $1,
+           review_note = $2,
+           reviewed_at = NOW(),
+           reviewed_by = $3
+       WHERE id = $4
+       RETURNING *`,
+      [status, noteToSave, req.admin.id, req.params.id]
+    );
+    if (!r.rowCount) {
+      return res.status(404).json({ success: false, message: "Application not found." });
+    }
+    res.json({ success: true, item: r.rows[0] });
+  } catch (e) {
+    next(e);
+  }
+}
 
 export async function submitMembership(req,res,next){try{const b=req.body||{};const required=["organizationName","organizationType","sector","region","city","address","members","vehicles","manager","managerPhone","email"];for(const k of required)if(!cleanString(b[k]))return res.status(400).json({success:false,message:`${k} is required.`});if(!isValidEmail(cleanString(b.email)))return res.status(400).json({success:false,message:"Valid organization email is required."});const r=await query(`INSERT INTO membership_applications(organization_name,organization_type,transport_sector,region,city,sub_city,woreda,office_address,phone,email,member_count,vehicle_count,general_manager_name,general_manager_phone,general_manager_email,federation_representative_name,federation_representative_phone) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id,submitted_at`,[cleanString(b.organizationName,255),cleanString(b.organizationType,100),cleanString(b.sector,100),cleanString(b.region,120),cleanString(b.city,120),cleanString(b.subCity,120)||null,cleanString(b.woreda,120)||null,cleanString(b.address,5000),cleanString(b.phone,50)||null,cleanString(b.email,255),positiveInt(b.members),positiveInt(b.vehicles),cleanString(b.manager,180),cleanString(b.managerPhone,50),cleanString(b.managerEmail,255)||null,cleanString(b.representative,180)||null,cleanString(b.representativePhone,50)||null]);const row=r.rows[0];const reference=`ETEF-${new Date(row.submitted_at).getFullYear()}-${row.id.replaceAll("-","").slice(-6).toUpperCase()}`;res.status(201).json({success:true,reference,id:row.id,submittedAt:row.submitted_at})}catch(e){next(e)}}
 
