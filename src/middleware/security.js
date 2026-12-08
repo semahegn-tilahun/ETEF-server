@@ -3,7 +3,8 @@ import env from "../config/env.js";
 
 const buckets = new Map();
 const WINDOW_MS = 15 * 60 * 1000;
-const MAX_REQUESTS = 240;
+const MAX_REQUESTS = 400;
+const MAX_TRANSLATE_REQUESTS = 600;
 const MAX_MUTATIONS = 80;
 const MAX_LOGIN = 10;
 
@@ -32,6 +33,13 @@ export function requestId(req, res, next) {
 }
 
 export function requestRateLimit(req, res, next) {
+  const path = String(req.path || "");
+  if (path === "/api/v1/public/translate" || path.endsWith("/public/translate")) {
+    if (!allow(`translate:${clientIp(req)}`, MAX_TRANSLATE_REQUESTS)) {
+      return res.status(429).json({ success: false, message: "Too many translation requests. Please try again shortly.", requestId: req.requestId });
+    }
+    return next();
+  }
   if (!allow(`all:${clientIp(req)}`, MAX_REQUESTS)) {
     return res.status(429).json({ success: false, message: "Too many requests. Please try again later.", requestId: req.requestId });
   }

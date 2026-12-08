@@ -191,3 +191,28 @@ export async function listAuditLogs(req, res, next) {
     res.json({ success: true, items: result.rows });
   } catch (error) { next(error); }
 }
+
+export async function listAdminNotifications(_req, res, next) {
+  try {
+    const result = await query(
+      `SELECT id, application_id, category, status_code, title_en, title_am, message_en, message_am, is_read, created_at
+       FROM portal_notifications
+       WHERE audience = 'ADMIN'
+       ORDER BY created_at DESC
+       LIMIT 30`
+    );
+    res.json({ success: true, items: result.rows });
+  } catch (error) { next(error); }
+}
+
+export async function markAdminNotificationsRead(req, res, next) {
+  try {
+    const id = req.body?.id && isUuid(req.body.id) ? String(req.body.id) : null;
+    if (id) {
+      await query(`UPDATE portal_notifications SET is_read = TRUE WHERE id = $1 AND audience = 'ADMIN'`, [id]);
+    } else {
+      await query(`UPDATE portal_notifications SET is_read = TRUE WHERE audience = 'ADMIN'`);
+    }
+    res.json({ success: true });
+  } catch (error) { next(error); }
+}

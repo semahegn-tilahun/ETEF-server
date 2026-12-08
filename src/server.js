@@ -50,6 +50,24 @@ async function ensureAdminSchemaExtensions() {
         submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE membership_applications
+        ADD COLUMN IF NOT EXISTS trade_license_path TEXT;
+      CREATE TABLE IF NOT EXISTS portal_notifications (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        audience VARCHAR(16) NOT NULL CHECK (audience IN ('ADMIN', 'MEMBER')),
+        member_user_id UUID REFERENCES member_users(id) ON DELETE CASCADE,
+        application_id UUID REFERENCES membership_applications(id) ON DELETE CASCADE,
+        category VARCHAR(48) NOT NULL DEFAULT 'Memberships',
+        status_code VARCHAR(32),
+        title_en VARCHAR(255) NOT NULL,
+        title_am VARCHAR(255),
+        message_en TEXT NOT NULL,
+        message_am TEXT,
+        is_read BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_portal_notifications_member ON portal_notifications(audience, member_user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_portal_notifications_admin ON portal_notifications(audience, created_at DESC);
     `);
   } catch (error) {
     console.error("Admin schema check warning:", error.message);

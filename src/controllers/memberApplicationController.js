@@ -22,30 +22,34 @@ async function verifyImage(file, kind) {
     const isPng = head.length >= 8 && head.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
     const isJpeg = head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
     const isWebp = head.length >= 12 && head.toString("ascii", 0, 4) === "RIFF" && head.toString("ascii", 8, 12) === "WEBP";
-    return kind === "signature" ? isPng : isPng || isJpeg || isWebp;
+    const isPdf = head.length >= 4 && head.toString("ascii", 0, 4) === "%PDF";
+    if (kind === "tradeLicense") return isPng || isJpeg || isWebp || isPdf;
+    return isPng || isJpeg || isWebp;
   } finally {
     await handle.close();
   }
 }
 
 export async function submitMemberApplication(req, res, next) {
-  const uploaded = [req.files?.signature?.[0], req.files?.seal?.[0]].filter(Boolean);
+  const tradeLicenseFile = req.files?.tradeLicense?.[0] || null;
+  const uploaded = [req.files?.signature?.[0], req.files?.seal?.[0], tradeLicenseFile].filter(Boolean);
   let client;
   try {
     if (!req.files?.signature?.[0] || !req.files?.seal?.[0]) {
       await removeUploadedFiles(uploaded);
-      return fail(res, 400, "A digital signature and the organization's official seal are required.");
+      return fail(res, 400, "A digital signature (drawn or uploaded image) and the organization's official seal are required.");
     }
 
     const signatureFile = req.files.signature[0];
     const sealFile = req.files.seal[0];
-    const [validSignature, validSeal] = await Promise.all([
+    const [validSignature, validSeal, validTradeLicense] = await Promise.all([
       verifyImage(signatureFile, "signature"),
       verifyImage(sealFile, "seal"),
+      tradeLicenseFile ? verifyImage(tradeLicenseFile, "tradeLicense") : Promise.resolve(true),
     ]);
-    if (!validSignature || !validSeal) {
+    if (!validSignature || !validSeal || !validTradeLicense) {
       await removeUploadedFiles(uploaded);
-      return fail(res, 400, "The uploaded signature or seal is not a valid supported image file.");
+      return fail(res, 400, "One or more uploaded documents (signature, seal, or trade license) are not valid supported files.");
     }
 
     let data;
@@ -111,6 +115,9 @@ export async function submitMemberApplication(req, res, next) {
       signatoryName: cleanString(data.signatoryName, 180),
       applicationDate: cleanString(data.applicationDate, 40),
       landmark: cleanString(data.landmark, 500),
+      commercialRegNo: cleanString(data.commercialRegNo, 120),
+      signatureMode: cleanString(data.signatureMode, 24) || "draw",
+      tradeLicenseName: cleanString(data.tradeLicenseName || tradeLicenseFile?.originalname, 255),
     };
 
     client = await pool.connect();
@@ -134,10 +141,10 @@ export async function submitMemberApplication(req, res, next) {
         woreda, office_address, phone, email, member_count, vehicle_count,
         general_manager_name, general_manager_phone, general_manager_email,
         federation_representative_name, federation_representative_phone,
-        status, user_id, form_data, signature_path, seal_path
+        status, user_id, form_data, signature_path, seal_path, trade_license_path
       ) VALUES (
         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
-        'PENDING',$18,$19::jsonb,$20,$21
+        'PENDING',$18,$19::jsonb,$20,$21,$22
       ) RETURNING id, submitted_at`,
       [
         organizationName,
@@ -161,18 +168,41 @@ export async function submitMemberApplication(req, res, next) {
         JSON.stringify(normalizedData),
         path.basename(signatureFile.filename),
         path.basename(sealFile.filename),
+        tradeLicenseFile ? path.basename(tradeLicenseFile.filename) : null,
       ],
     );
-    await client.query("COMMIT");
 
     const row = inserted.rows[0];
     const reference = `ETEF-${new Date(row.submitted_at).getFullYear()}-${row.id.replaceAll("-", "").slice(-6).toUpperCase()}`;
+
+    // Notify Admin console and Member portal inside the same transaction
+    await client.query(
+      `INSERT INTO portal_notifications (audience, member_user_id, application_id, category, status_code, title_en, title_am, message_en, message_am)
+       VALUES
+         ('ADMIN', NULL, $1, 'Memberships', 'PENDING', $2, $3, $4, $5),
+         ('MEMBER', $6, $1, 'Memberships', 'PENDING', $7, $8, $9, $10)`,
+      [
+        row.id,
+        `New Application: ${organizationName}`,
+        `አዲስ ማመልከቻ፦ ${organizationName}`,
+        `${organizationName} (${reference}) submitted a new membership application for board review.`,
+        `${organizationName} (${reference}) አዲስ የአባልነት ማመልከቻ ለቦርድ ግምገማ አስገብቷል።`,
+        req.member.id,
+        `Application Submitted (${reference})`,
+        `ማመልከቻ ቀርቧል (${reference})`,
+        `Your application for ${organizationName} has been dispatched to the ETEF Secretariat.`,
+        `የ${organizationName} የአባልነት ማመልከቻዎ ለኢትራአፌ ጽሕፈት ቤት በተሳካ ሁኔታ ተልኳል።`,
+      ]
+    ).catch(() => {});
+
+    await client.query("COMMIT");
+
     return res.status(201).json({
       success: true,
       id: row.id,
       reference,
       submittedAt: row.submitted_at,
-      notification: { emailConfigured: false, emailSent: false },
+      notification: { emailConfigured: false, emailSent: false, adminNotified: true },
     });
   } catch (error) {
     if (client) await client.query("ROLLBACK").catch(() => {});

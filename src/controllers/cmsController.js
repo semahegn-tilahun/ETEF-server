@@ -72,7 +72,7 @@ export async function updateApplication(req, res, next) {
     if (status === "REVISION" && !reviewNote) {
       return res.status(400).json({ success: false, message: "Add a revision note so the applicant knows what to update." });
     }
-    const noteToSave = status === "REVISION" ? reviewNote : null;
+    const noteToSave = status === "REVISION" || (status === "REJECTED" && reviewNote) ? reviewNote : null;
     const r = await query(
       `UPDATE membership_applications
        SET status = $1,
@@ -80,19 +80,70 @@ export async function updateApplication(req, res, next) {
            reviewed_at = NOW(),
            reviewed_by = $3
        WHERE id = $4
-       RETURNING *`,
+       RETURNING *, CASE WHEN submitted_at IS NULL THEN NULL ELSE 'ETEF-'||EXTRACT(YEAR FROM submitted_at)::int||'-'||RIGHT(REPLACE(id::text,'-',''),6) END AS reference`,
       [status, noteToSave, req.admin.id, req.params.id]
     );
     if (!r.rowCount) {
       return res.status(404).json({ success: false, message: "Application not found." });
     }
-    res.json({ success: true, item: r.rows[0] });
+    const updatedApp = r.rows[0];
+
+    // Dispatch live notification back to the exact member who owns this application
+    let targetMemberId = updatedApp.user_id || null;
+    if (!targetMemberId && updatedApp.email) {
+      const mRes = await query(
+        "SELECT id FROM member_users WHERE LOWER(email) = LOWER($1) LIMIT 1",
+        [updatedApp.email]
+      ).catch(() => null);
+      if (mRes?.rowCount) targetMemberId = mRes.rows[0].id;
+    }
+
+    if (targetMemberId && ["REVIEW", "APPROVED", "REVISION", "REJECTED"].includes(status)) {
+      const refLabel = updatedApp.reference || "ETEF Application";
+      const orgName = updatedApp.organization_name || "Your Organization";
+      const notifCopy = {
+        REVIEW: {
+          titleEn: `Application Under Review (${refLabel})`,
+          titleAm: `ማመልከቻዎ በግምገማ ላይ ነው (${refLabel})`,
+          msgEn: `The ETEF Secretariat has placed ${orgName}'s application under active Executive Board review.`,
+          msgAm: `የ${orgName} የአባልነት ማመልከቻ በኢትራአፌ ቦርድ ግምገማ ላይ ይገኛል።`,
+        },
+        APPROVED: {
+          titleEn: `Membership Approved (${refLabel})`,
+          titleAm: `የአባልነት ማመልከቻ ጸድቋል (${refLabel})`,
+          msgEn: `Congratulations! ${orgName}'s membership application has been officially approved.`,
+          msgAm: `እንኳን ደስ አለዎት! የ${orgName} የአባልነት ማመልከቻ በይፋ ጸድቋል።`,
+        },
+        REVISION: {
+          titleEn: `Revision Requested (${refLabel})`,
+          titleAm: `ማሻሻያ ተጠይቋል (${refLabel})`,
+          msgEn: `Action required for ${orgName}: ${noteToSave}`,
+          msgAm: `ለ${orgName} ማሻሻያ ተጠይቋል፦ ${noteToSave}`,
+        },
+        REJECTED: {
+          titleEn: `Application Declined (${refLabel})`,
+          titleAm: `ማመልከቻው ተቀባይነት አላገኘም (${refLabel})`,
+          msgEn: `${orgName}'s application was declined.${noteToSave ? ` Note: ${noteToSave}` : ""}`,
+          msgAm: `የ${orgName} የአባልነት ማመልከቻ ተቀባይነት አላገኘም።${noteToSave ? ` ምክንያት፦ ${noteToSave}` : ""}`,
+        },
+      }[status];
+
+      if (notifCopy) {
+        await query(
+          `INSERT INTO portal_notifications (audience, member_user_id, application_id, category, status_code, title_en, title_am, message_en, message_am)
+           VALUES ('MEMBER', $1, $2, 'Memberships', $3, $4, $5, $6, $7)`,
+          [targetMemberId, updatedApp.id, status, notifCopy.titleEn, notifCopy.titleAm, notifCopy.msgEn, notifCopy.msgAm]
+        ).catch(() => {});
+      }
+    }
+
+    res.json({ success: true, item: updatedApp, memberNotified: Boolean(targetMemberId) });
   } catch (e) {
     next(e);
   }
 }
 
-export async function submitMembership(req,res,next){try{const b=req.body||{};const required=["organizationName","organizationType","sector","region","city","address","members","vehicles","manager","managerPhone","email"];for(const k of required)if(!cleanString(b[k]))return res.status(400).json({success:false,message:`${k} is required.`});if(!isValidEmail(cleanString(b.email)))return res.status(400).json({success:false,message:"Valid organization email is required."});const r=await query(`INSERT INTO membership_applications(organization_name,organization_type,transport_sector,region,city,sub_city,woreda,office_address,phone,email,member_count,vehicle_count,general_manager_name,general_manager_phone,general_manager_email,federation_representative_name,federation_representative_phone) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id,submitted_at`,[cleanString(b.organizationName,255),cleanString(b.organizationType,100),cleanString(b.sector,100),cleanString(b.region,120),cleanString(b.city,120),cleanString(b.subCity,120)||null,cleanString(b.woreda,120)||null,cleanString(b.address,5000),cleanString(b.phone,50)||null,cleanString(b.email,255),positiveInt(b.members),positiveInt(b.vehicles),cleanString(b.manager,180),cleanString(b.managerPhone,50),cleanString(b.managerEmail,255)||null,cleanString(b.representative,180)||null,cleanString(b.representativePhone,50)||null]);const row=r.rows[0];const reference=`ETEF-${new Date(row.submitted_at).getFullYear()}-${row.id.replaceAll("-","").slice(-6).toUpperCase()}`;res.status(201).json({success:true,reference,id:row.id,submittedAt:row.submitted_at})}catch(e){next(e)}}
+export async function submitMembership(req,res,next){try{const b=req.body||{};const required=["organizationName","organizationType","sector","region","city","address","members","vehicles","manager","managerPhone","email"];for(const k of required)if(!cleanString(b[k]))return res.status(400).json({success:false,message:`${k} is required.`});if(!isValidEmail(cleanString(b.email)))return res.status(400).json({success:false,message:"Valid organization email is required."});const r=await query(`INSERT INTO membership_applications(organization_name,organization_type,transport_sector,region,city,sub_city,woreda,office_address,phone,email,member_count,vehicle_count,general_manager_name,general_manager_phone,general_manager_email,federation_representative_name,federation_representative_phone) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id,submitted_at`,[cleanString(b.organizationName,255),cleanString(b.organizationType,100),cleanString(b.sector,100),cleanString(b.region,120),cleanString(b.city,120),cleanString(b.subCity,120)||null,cleanString(b.woreda,120)||null,cleanString(b.address,5000),cleanString(b.phone,50)||null,cleanString(b.email,255),positiveInt(b.members),positiveInt(b.vehicles),cleanString(b.manager,180),cleanString(b.managerPhone,50),cleanString(b.managerEmail,255)||null,cleanString(b.representative,180)||null,cleanString(b.representativePhone,50)||null]);const row=r.rows[0];const reference=`ETEF-${new Date(row.submitted_at).getFullYear()}-${row.id.replaceAll("-","").slice(-6).toUpperCase()}`;const orgName=cleanString(b.organizationName,255);await query(`INSERT INTO portal_notifications (audience, member_user_id, application_id, category, status_code, title_en, title_am, message_en, message_am) VALUES ('ADMIN', NULL, $1, 'Memberships', 'PENDING', $2, $3, $4, $5)`,[row.id,`New Application: ${orgName}`,`አዲስ ማመልከቻ፦ ${orgName}`,`${orgName} (${reference}) submitted a membership application.`,`${orgName} (${reference}) የአባልነት ማመልከቻ አስገብቷል።`]).catch(()=>{});res.status(201).json({success:true,reference,id:row.id,submittedAt:row.submitted_at})}catch(e){next(e)}}
 
 export async function publicContent(req,res,next){
   try {
@@ -169,7 +220,7 @@ async function translateSingleText(text, sourceLang, targetLang) {
     }
   }
 
-  if (translationCache.size >= 1000) {
+  if (translationCache.size >= 5000) {
     const firstKey = translationCache.keys().next().value;
     if (firstKey) translationCache.delete(firstKey);
   }
@@ -185,10 +236,13 @@ export async function publicTranslate(req, res, next) {
     if (rawTexts.length === 0) {
       return res.json({ success: true, translations: [] });
     }
-    const capped = rawTexts.slice(0, 40).map((t) => cleanString(t, 4000));
-    const translations = await Promise.all(
-      capped.map((t) => translateSingleText(t, sourceLang, targetLang))
+    const capped = rawTexts.slice(0, 150).map((t) => cleanString(t, 4000));
+    const uniqueTexts = [...new Set(capped)];
+    const uniqueTranslated = await Promise.all(
+      uniqueTexts.map((t) => translateSingleText(t, sourceLang, targetLang))
     );
+    const map = new Map(uniqueTexts.map((src, i) => [src, uniqueTranslated[i]]));
+    const translations = capped.map((t) => map.get(t) ?? t);
     res.json({ success: true, translations });
   } catch (e) {
     next(e);

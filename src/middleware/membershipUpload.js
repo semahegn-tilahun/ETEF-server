@@ -10,17 +10,30 @@ fs.mkdirSync(membershipPrivateDir, { recursive: true, mode: 0o700 });
 const storage = multer.diskStorage({
   destination: (_req, _file, callback) => callback(null, membershipPrivateDir),
   filename: (_req, file, callback) => {
-    const extension = file.mimetype === "image/png" ? ".png" : file.mimetype === "image/webp" ? ".webp" : ".jpg";
+    const extension =
+      file.mimetype === "application/pdf"
+        ? ".pdf"
+        : file.mimetype === "image/png"
+          ? ".png"
+          : file.mimetype === "image/webp"
+            ? ".webp"
+            : ".jpg";
     callback(null, `${crypto.randomUUID()}${extension}`);
   },
 });
 
 export const uploadMembershipFiles = multer({
   storage,
-  limits: { files: 2, fileSize: 4 * 1024 * 1024 },
+  limits: { files: 3, fileSize: 4 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => {
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.mimetype)) {
-      const error = new Error("Only PNG, JPG and WebP image files are accepted.");
+    const allowedImages = ["image/png", "image/jpeg", "image/webp"];
+    const isTradeLicensePdf = file.fieldname === "tradeLicense" && file.mimetype === "application/pdf";
+    if (!allowedImages.includes(file.mimetype) && !isTradeLicensePdf) {
+      const error = new Error(
+        file.fieldname === "tradeLicense"
+          ? "Trade license must be a PDF, PNG, JPG, or WebP file (max 4 MB)."
+          : "Only PNG, JPG and WebP image files are accepted."
+      );
       error.status = 400;
       error.expose = true;
       return callback(error);

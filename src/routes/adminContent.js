@@ -10,6 +10,8 @@ import {
   updateContactInquiry,
   deleteContactInquiry,
   listAuditLogs,
+  listAdminNotifications,
+  markAdminNotificationsRead,
 } from "../controllers/adminContentController.js";
 
 const router = Router();
@@ -24,5 +26,7 @@ router.get("/admin/contact-inquiries", requireAuth, listContactInquiries);
 router.patch("/admin/contact-inquiries/:id", ...admin, updateContactInquiry);
 router.delete("/admin/contact-inquiries/:id", ...admin, deleteContactInquiry);
 router.get("/admin/audit-logs", requireAuth, listAuditLogs);
+router.get("/admin/notifications", requireAuth, listAdminNotifications);
+router.post("/admin/notifications/read", requireAuth, requireCsrf, markAdminNotificationsRead);
 
 export default router;

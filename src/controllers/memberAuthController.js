@@ -252,10 +252,26 @@ export async function getMemberMe(req, res, next) {
       estimatedWaitAm = "ከ5-7 የሥራ ቀናት";
     }
 
+    let notifications = [];
+    try {
+      const notifRes = await query(
+        `SELECT id, application_id, category, status_code, title_en, title_am, message_en, message_am, is_read, created_at
+         FROM portal_notifications
+         WHERE audience = 'MEMBER' AND member_user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 25`,
+        [member.id]
+      );
+      notifications = notifRes.rows;
+    } catch {
+      notifications = [];
+    }
+
     res.json({
       success: true,
       user: member,
       application,
+      notifications,
       queueStats: {
         applicationsAhead,
         estimatedWait,
@@ -386,6 +402,32 @@ export async function changeMemberPassword(req, res, next) {
       message: "Password updated successfully. Other sessions have been signed out.",
       token: rotatedToken,
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function markMemberNotificationsRead(req, res, next) {
+  try {
+    const member = req.member;
+    if (!member) {
+      return res.status(401).json({ success: false, message: "Member authentication required." });
+    }
+    const id = req.body?.id ? String(req.body.id) : null;
+    if (id) {
+      await query(
+        `UPDATE portal_notifications SET is_read = TRUE
+         WHERE id = $1 AND audience = 'MEMBER' AND member_user_id = $2`,
+        [id, member.id]
+      );
+    } else {
+      await query(
+        `UPDATE portal_notifications SET is_read = TRUE
+         WHERE audience = 'MEMBER' AND member_user_id = $1`,
+        [member.id]
+      );
+    }
+    res.json({ success: true });
   } catch (error) {
     next(error);
   }
