@@ -32,7 +32,12 @@ function smtpCommand(socket, command, expected = /^2|^3/) {
   });
 }
 
-export async function sendPasswordResetEmail({ to, resetUrl }) {
+export async function sendPasswordResetEmail({
+  to,
+  resetUrl,
+  subject = "ETEF administrator password reset",
+  intro = "A password reset was requested for your ETEF administrator account.",
+}) {
   if (env.resendApiKey) {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -40,8 +45,8 @@ export async function sendPasswordResetEmail({ to, resetUrl }) {
       body: JSON.stringify({
         from: env.mailFrom,
         to: [to],
-        subject: "ETEF administrator password reset",
-        text: `A password reset was requested for your ETEF administrator account.\n\nUse this link within 30 minutes:\n${resetUrl}\n\nIf you did not request this, you can ignore this email.`,
+        subject,
+        text: `${intro}\n\nUse this link within 30 minutes:\n${resetUrl}\n\nIf you did not request this, you can ignore this email.`,
       }),
     });
     if (!response.ok) throw new Error(`Email provider returned ${response.status}.`);
@@ -70,11 +75,11 @@ export async function sendPasswordResetEmail({ to, resetUrl }) {
   const body = [
     `From: ${from}`,
     `To: ${to}`,
-    "Subject: ETEF administrator password reset",
+    `Subject: ${subject}`,
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8",
     "",
-    "A password reset was requested for your ETEF administrator account.",
+    intro,
     "",
     "Use this link within 30 minutes:",
     resetUrl,

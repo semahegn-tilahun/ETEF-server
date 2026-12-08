@@ -9,6 +9,8 @@ import {
   updateMemberProfile,
   changeMemberPassword,
   markMemberNotificationsRead,
+  requestMemberPasswordReset,
+  resetMemberPassword,
   requireMemberAuth,
 } from "../controllers/memberAuthController.js";
 
@@ -16,6 +18,8 @@ const router = Router();
 
 router.post("/register", registerMember);
 router.post("/login", loginMember);
+router.post("/forgot-password", requestMemberPasswordReset);
+router.post("/reset-password", resetMemberPassword);
 const applicationFileFields = uploadMembershipFiles.fields([
   { name: "signature", maxCount: 1 },
   { name: "seal", maxCount: 1 },

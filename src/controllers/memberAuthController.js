@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
-import { query } from "../config/db.js";
+import { pool, query } from "../config/db.js";
 import { passwordHash, passwordVerify, validateStrongPassword } from "../auth.js";
 import { isValidEmail, cleanString } from "../utils.js";
+import env from "../config/env.js";
+import { sendPasswordResetEmail } from "../services/email.js";
 
 const SESSION_DAYS = 14;
 
@@ -433,6 +435,132 @@ export async function markMemberNotificationsRead(req, res, next) {
       );
     }
     res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function requestMemberPasswordReset(req, res, next) {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const generic = {
+    success: true,
+    message: "If that email is registered with an active ETEF member account, password reset instructions have been sent.",
+  };
+  try {
+    if (!isValidEmail(email)) return res.json(generic);
+    const result = await query(
+      "SELECT id, email, status FROM member_users WHERE LOWER(email) = $1 LIMIT 1",
+      [email]
+    );
+    if (!result.rowCount || String(result.rows[0].status || "ACTIVE").toUpperCase() !== "ACTIVE") {
+      return res.json(generic);
+    }
+    const memberUser = result.rows[0];
+    await query(
+      "DELETE FROM member_password_reset_tokens WHERE member_user_id = $1 OR expires_at <= NOW()",
+      [memberUser.id]
+    );
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    await query(
+      `INSERT INTO member_password_reset_tokens (member_user_id, token_hash, expires_at)
+       VALUES ($1, $2, NOW() + INTERVAL '30 minutes')`,
+      [memberUser.id, hashToken(rawToken)]
+    );
+
+    const reqOrigin = String(req.get("origin") || "").trim().replace(/\/$/, "");
+    const baseClientOrigin = reqOrigin && env.isAllowedOrigin(reqOrigin) ? reqOrigin : env.clientOrigin;
+    const resetUrl = `${baseClientOrigin}/signin?reset_token=${encodeURIComponent(rawToken)}`;
+
+    try {
+      const delivery = await sendPasswordResetEmail({
+        to: memberUser.email,
+        resetUrl,
+        subject: "ETEF Member Portal password reset",
+        intro: "A password reset was requested for your ETEF Member Portal account.",
+      });
+      if (delivery?.devLogged && env.nodeEnv !== "production") {
+        return res.json({
+          success: true,
+          message: "SMTP is not configured; reset link generated for development testing.",
+          devResetUrl: resetUrl,
+        });
+      }
+      return res.json(generic);
+    } catch (mailError) {
+      await query("DELETE FROM member_password_reset_tokens WHERE token_hash = $1", [hashToken(rawToken)]);
+      return res.status(503).json({
+        success: false,
+        message: mailError?.message || "Password reset email service is not configured yet. Please contact ETEF Secretariat.",
+      });
+    }
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function resetMemberPassword(req, res, next) {
+  try {
+    const token = String(req.body?.token || "").trim();
+    const password = String(req.body?.password || "");
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
+      return res.status(400).json({ success: false, message: "Invalid or expired password reset token." });
+    }
+    const complexityError = validateStrongPassword(password);
+    if (complexityError) {
+      return res.status(400).json({ success: false, message: complexityError });
+    }
+
+    const newHash = await passwordHash(password);
+    const tokenHash = hashToken(token);
+    const client = await pool.connect();
+    let invalidToken = false;
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        `SELECT t.id, t.member_user_id
+         FROM member_password_reset_tokens t
+         JOIN member_users u ON u.id = t.member_user_id
+         WHERE t.token_hash = $1
+           AND t.used_at IS NULL
+           AND t.expires_at > NOW()
+           AND UPPER(COALESCE(u.status, 'ACTIVE')) = 'ACTIVE'
+         FOR UPDATE OF t`,
+        [tokenHash]
+      );
+      if (!result.rowCount) {
+        invalidToken = true;
+        await client.query("ROLLBACK");
+      } else {
+        const memberUserId = result.rows[0].member_user_id;
+        await client.query(
+          "UPDATE member_password_reset_tokens SET used_at = NOW() WHERE id = $1",
+          [result.rows[0].id]
+        );
+        await client.query(
+          "UPDATE member_users SET password_hash = $1, updated_at = NOW() WHERE id = $2",
+          [newHash, memberUserId]
+        );
+        await client.query("DELETE FROM member_sessions WHERE member_user_id = $1", [memberUserId]);
+        await client.query("COMMIT");
+      }
+    } catch (txError) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw txError;
+    } finally {
+      client.release();
+    }
+
+    if (invalidToken) {
+      return res.status(400).json({
+        success: false,
+        message: "This password reset link is invalid or has expired. Please request a new one.",
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Your member password has been updated. You can now sign in with your new password.",
+    });
   } catch (error) {
     next(error);
   }
