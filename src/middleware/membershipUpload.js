@@ -24,14 +24,14 @@ const storage = multer.diskStorage({
 
 export const uploadMembershipFiles = multer({
   storage,
-  limits: { files: 3, fileSize: 4 * 1024 * 1024 },
+  limits: { files: 4, fileSize: 4 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => {
     const allowedImages = ["image/png", "image/jpeg", "image/webp"];
-    const isTradeLicensePdf = file.fieldname === "tradeLicense" && file.mimetype === "application/pdf";
-    if (!allowedImages.includes(file.mimetype) && !isTradeLicensePdf) {
+    const allowsPdf = ["tradeLicense", "paymentProof"].includes(file.fieldname) && file.mimetype === "application/pdf";
+    if (!allowedImages.includes(file.mimetype) && !allowsPdf) {
       const error = new Error(
-        file.fieldname === "tradeLicense"
-          ? "Trade license must be a PDF, PNG, JPG, or WebP file (max 4 MB)."
+        ["tradeLicense", "paymentProof"].includes(file.fieldname)
+          ? "Uploaded file must be a PDF, PNG, JPG, or WebP image (max 4 MB)."
           : "Only PNG, JPG and WebP image files are accepted."
       );
       error.status = 400;

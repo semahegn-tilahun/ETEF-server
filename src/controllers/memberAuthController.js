@@ -172,7 +172,12 @@ export async function getMemberMe(req, res, next) {
 
     // Get current membership application
     const appResult = await query(
-      `SELECT id, status, review_note, reviewed_at, organization_name, transport_sector, region, city, member_count, vehicle_count, submitted_at, form_data,
+      `SELECT id, status, review_note, reviewed_at, organization_name, organization_type, email, phone,
+              transport_sector, region, city, sub_city, woreda, office_address,
+              member_count, vehicle_count, general_manager_name, general_manager_phone, general_manager_email,
+              federation_representative_name, federation_representative_phone,
+              signature_path, seal_path, trade_license_path, payment_proof_path,
+              payment_channel, payment_reference, payment_amount, submitted_at, form_data,
               CASE WHEN submitted_at IS NULL THEN NULL ELSE 'ETEF-'||EXTRACT(YEAR FROM submitted_at)::int||'-'||RIGHT(REPLACE(id::text,'-',''),6) END AS reference
        FROM membership_applications
        WHERE user_id = $1 OR LOWER(email) = $2

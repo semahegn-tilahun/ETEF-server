@@ -216,3 +216,77 @@ export async function markAdminNotificationsRead(req, res, next) {
     res.json({ success: true });
   } catch (error) { next(error); }
 }
+
+export async function getPublicPaymentMethods(_req, res, next) {
+  try {
+    const result = await query(
+      `SELECT id, code, name_en, name_am, account_name, account_number, instructions_en, instructions_am, fee_amount_etb, sort_order
+       FROM payment_methods
+       WHERE is_active = TRUE
+       ORDER BY sort_order ASC, name_en ASC`
+    );
+    res.json({ success: true, items: result.rows });
+  } catch (error) { next(error); }
+}
+
+export async function listAdminPaymentMethods(_req, res, next) {
+  try {
+    const result = await query(
+      `SELECT id, code, name_en, name_am, account_name, account_number, instructions_en, instructions_am, fee_amount_etb, is_active, sort_order, updated_at
+       FROM payment_methods
+       ORDER BY sort_order ASC, name_en ASC`
+    );
+    res.json({ success: true, items: result.rows });
+  } catch (error) { next(error); }
+}
+
+export async function saveAdminPaymentMethods(req, res, next) {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!items.length) {
+      return res.status(400).json({ success: false, message: "At least one payment method channel is required." });
+    }
+    const saved = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i] || {};
+      const code = cleanString(item.code, 40).toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+      const nameEn = cleanString(item.nameEn ?? item.name_en, 160);
+      const accountName = cleanString(item.accountName ?? item.account_name, 200);
+      const accountNumber = cleanString(item.accountNumber ?? item.account_number, 120);
+      if (!code || !nameEn || !accountName || !accountNumber) {
+        return res.status(400).json({ success: false, message: `Payment method #${i + 1} requires code, name, account name, and account number.` });
+      }
+      const feeNum = Math.max(0, Number(item.feeAmountEtb ?? item.fee_amount_etb ?? 2500) || 0);
+      const resRow = await query(
+        `INSERT INTO payment_methods (code, name_en, name_am, account_name, account_number, instructions_en, instructions_am, fee_amount_etb, is_active, sort_order, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+         ON CONFLICT (code) DO UPDATE SET
+           name_en = EXCLUDED.name_en,
+           name_am = EXCLUDED.name_am,
+           account_name = EXCLUDED.account_name,
+           account_number = EXCLUDED.account_number,
+           instructions_en = EXCLUDED.instructions_en,
+           instructions_am = EXCLUDED.instructions_am,
+           fee_amount_etb = EXCLUDED.fee_amount_etb,
+           is_active = EXCLUDED.is_active,
+           sort_order = EXCLUDED.sort_order,
+           updated_at = NOW()
+         RETURNING *`,
+        [
+          code,
+          nameEn,
+          cleanString(item.nameAm ?? item.name_am, 160) || null,
+          accountName,
+          accountNumber,
+          cleanString(item.instructionsEn ?? item.instructions_en, 1500) || null,
+          cleanString(item.instructionsAm ?? item.instructions_am, 1500) || null,
+          feeNum,
+          item.isActive !== undefined ? Boolean(item.isActive) : Boolean(item.is_active ?? true),
+          i + 1,
+        ]
+      );
+      saved.push(resRow.rows[0]);
+    }
+    res.json({ success: true, items: saved });
+  } catch (error) { next(error); }
+}

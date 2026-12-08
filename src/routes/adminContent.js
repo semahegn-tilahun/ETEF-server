@@ -12,12 +12,16 @@ import {
   listAuditLogs,
   listAdminNotifications,
   markAdminNotificationsRead,
+  getPublicPaymentMethods,
+  listAdminPaymentMethods,
+  saveAdminPaymentMethods,
 } from "../controllers/adminContentController.js";
 
 const router = Router();
 const admin = [requireAuth, requireCsrf, auditMutation];
 
 router.get("/public/content-store", getPublicContentStore);
+router.get("/public/payment-methods", getPublicPaymentMethods);
 router.post("/contact-inquiries", submitContactInquiry);
 
 router.get("/admin/content-store", requireAuth, getAdminContentStore);
@@ -28,5 +32,7 @@ router.delete("/admin/contact-inquiries/:id", ...admin, deleteContactInquiry);
 router.get("/admin/audit-logs", requireAuth, listAuditLogs);
 router.get("/admin/notifications", requireAuth, listAdminNotifications);
 router.post("/admin/notifications/read", requireAuth, requireCsrf, markAdminNotificationsRead);
+router.get("/admin/payment-methods", requireAuth, listAdminPaymentMethods);
+router.put("/admin/payment-methods", ...admin, saveAdminPaymentMethods);
 
 export default router;

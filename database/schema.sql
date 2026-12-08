@@ -221,3 +221,43 @@ CREATE TABLE IF NOT EXISTS membership_document_tokens (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_membership_document_tokens_expiry ON membership_document_tokens(expires_at);
+
+ALTER TABLE membership_applications
+  ADD COLUMN IF NOT EXISTS trade_license_path TEXT,
+  ADD COLUMN IF NOT EXISTS payment_channel VARCHAR(120),
+  ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(160),
+  ADD COLUMN IF NOT EXISTS payment_amount VARCHAR(64),
+  ADD COLUMN IF NOT EXISTS payment_proof_path TEXT,
+  ADD COLUMN IF NOT EXISTS payment_verified BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS payment_methods (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code VARCHAR(40) NOT NULL UNIQUE,
+  name_en VARCHAR(160) NOT NULL,
+  name_am VARCHAR(160),
+  account_name VARCHAR(200) NOT NULL,
+  account_number VARCHAR(120) NOT NULL,
+  instructions_en TEXT,
+  instructions_am TEXT,
+  fee_amount_etb NUMERIC(12, 2) NOT NULL DEFAULT 2500.00,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  sort_order INT NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS portal_notifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  audience VARCHAR(16) NOT NULL CHECK (audience IN ('ADMIN', 'MEMBER')),
+  member_user_id UUID REFERENCES member_users(id) ON DELETE CASCADE,
+  application_id UUID REFERENCES membership_applications(id) ON DELETE CASCADE,
+  category VARCHAR(48) NOT NULL DEFAULT 'Memberships',
+  status_code VARCHAR(32),
+  title_en VARCHAR(255) NOT NULL,
+  title_am VARCHAR(255),
+  message_en TEXT NOT NULL,
+  message_am TEXT,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_portal_notifications_member ON portal_notifications(audience, member_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_portal_notifications_admin ON portal_notifications(audience, created_at DESC);
