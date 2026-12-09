@@ -114,7 +114,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", env.trustProxy);
 app.use(requestId);
 app.use(helmet({ crossOriginResourcePolicy: false }));
-app.use(cors({
+const corsOptions = {
   origin(origin, callback) {
     if (env.isAllowedOrigin(origin)) {
       return callback(null, true);
@@ -126,7 +126,10 @@ app.use(cors({
   credentials: true,
   methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "X-CSRF-Token", "X-Request-ID", "Authorization", "X-Member-Token"],
-}));
+  optionsSuccessStatus: 204,
+};
+app.use(cors(corsOptions));
+app.options(/.*/, cors(corsOptions));
 app.use(requestRateLimit);
 app.use(sameOriginForStateChanges);
 app.use(express.json({ limit: "8mb" }));

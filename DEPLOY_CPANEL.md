@@ -16,7 +16,7 @@ Configure these in cPanel's Node.js application environment-variable section:
 NODE_ENV=production
 PORT=5000
 DATABASE_URL=YOUR_SUPABASE_SESSION_POOLER_CONNECTION_STRING
-CLIENT_ORIGINS=https://etef.vercel.app,https://YOUR_CUSTOM_FRONTEND_DOMAIN
+CLIENT_ORIGINS=https://etef.vercel.app,https://etef.admin.azaelprinting.com,https://YOUR_CUSTOM_FRONTEND_DOMAIN
 DB_POOL_MAX=5
 UPLOAD_DIR=uploads
 MAX_UPLOAD_BYTES=5242880
@@ -30,7 +30,7 @@ Do not upload `.env` or commit database credentials.
 ```bash
 cd ~/etef.admin
 npm install --omit=dev
-mkdir -p uploads/gallery uploads/partners uploads/hero uploads/.tmp
+mkdir -p uploads/cms uploads/gallery uploads/partners uploads/hero uploads/.tmp
 npm run migrate
 npm run create-admin
 ```
