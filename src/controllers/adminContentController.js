@@ -1,5 +1,99 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+import env from "../config/env.js";
 import { query } from "../config/db.js";
 import { cleanString, isValidEmail, isUuid } from "../utils.js";
+
+const cmsUploadRoot = path.resolve(process.cwd(), env.uploadDir, "cms");
+const cmsTmpRoot = path.resolve(process.cwd(), env.uploadDir, ".tmp");
+
+async function removeUploadSafe(filePath) {
+  try { await fs.unlink(filePath); } catch (e) { if (e.code !== "ENOENT") throw e; }
+}
+
+function formatHumanBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  if (n >= 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${n} B`;
+}
+
+async function detectCmsFileMeta(filePath, originalName, mimeType) {
+  const ext = path.extname(originalName || "").toLowerCase();
+  const mime = String(mimeType || "").toLowerCase();
+  const handle = await fs.open(filePath, "r");
+  try {
+    const b = Buffer.alloc(16);
+    await handle.read(b, 0, b.length, 0);
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { ext: ".jpg", mediaType: "image", format: "JPG" };
+    if (b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return { ext: ".png", mediaType: "image", format: "PNG" };
+    if (b.subarray(0, 4).toString("ascii") === "RIFF" && b.subarray(8, 12).toString("ascii") === "WEBP") return { ext: ".webp", mediaType: "image", format: "WEBP" };
+    if (b.subarray(0, 4).toString("ascii") === "%PDF") return { ext: ".pdf", mediaType: "document", format: "PDF" };
+    if (b.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])) && (ext === ".docx" || mime.includes("wordprocessingml"))) {
+      return { ext: ".docx", mediaType: "document", format: "DOCX" };
+    }
+    if (b.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) && ext === ".doc") {
+      return { ext: ".doc", mediaType: "document", format: "DOC" };
+    }
+    if (b.subarray(4, 8).toString("ascii") === "ftyp" || ext === ".mp4" || mime === "video/mp4") {
+      if (mime.startsWith("video/") || ext === ".mp4" || ext === ".mov" || b.subarray(4, 8).toString("ascii") === "ftyp") {
+        return { ext: ext === ".mov" ? ".mov" : ".mp4", mediaType: "video", format: "VIDEO" };
+      }
+    }
+    if (b.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) || ext === ".webm" || mime === "video/webm") {
+      return { ext: ".webm", mediaType: "video", format: "VIDEO" };
+    }
+    if (ext === ".ogg" || ext === ".ogv" || mime === "video/ogg") {
+      return { ext: ".ogv", mediaType: "video", format: "VIDEO" };
+    }
+    if (ext === ".svg" || mime === "image/svg+xml") {
+      return { ext: ".svg", mediaType: "image", format: "SVG" };
+    }
+    return null;
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function ensureCmsUploadDirectory() {
+  await fs.mkdir(cmsTmpRoot, { recursive: true });
+  await fs.mkdir(cmsUploadRoot, { recursive: true });
+}
+
+export async function uploadCmsMedia(req, res, next) {
+  let targetPath = null;
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "Please select or drop a file to upload." });
+    }
+    const meta = await detectCmsFileMeta(req.file.path, req.file.originalname, req.file.mimetype);
+    if (!meta) {
+      await removeUploadSafe(req.file.path);
+      return res.status(400).json({
+        success: false,
+        message: "Unsupported file format. Allowed: PNG, JPG, WebP, SVG images; MP4, WebM, MOV videos; PDF or DOCX documents.",
+      });
+    }
+    await fs.mkdir(cmsUploadRoot, { recursive: true });
+    const filename = `cms-${Date.now()}-${crypto.randomBytes(6).toString("hex")}${meta.ext}`;
+    targetPath = path.join(cmsUploadRoot, filename);
+    await fs.rename(req.file.path, targetPath);
+
+    res.status(201).json({
+      success: true,
+      url: `/uploads/cms/${filename}`,
+      fileName: cleanString(req.file.originalname, 180) || filename,
+      sizeLabel: formatHumanBytes(req.file.size),
+      format: meta.format,
+      mediaType: meta.mediaType,
+    });
+  } catch (error) {
+    if (req.file) await removeUploadSafe(req.file.path).catch(() => {});
+    if (targetPath) await removeUploadSafe(targetPath).catch(() => {});
+    next(error);
+  }
+}
 
 // Collections consumed by the existing browser CMS. Operational inboxes and
 // audit records deliberately live in relational tables, not this JSON store.

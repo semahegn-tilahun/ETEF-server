@@ -15,6 +15,7 @@ import heroRouter from "./routes/hero.js";
 import memberAuthRouter from "./routes/memberAuth.js";
 import membershipDocumentsRouter from "./routes/membershipDocuments.js";
 import { ensureHeroUploadDirectory } from "./controllers/heroController.js";
+import { ensureCmsUploadDirectory } from "./controllers/adminContentController.js";
 import { notFoundHandler, errorHandler } from "./middleware/errorHandler.js";
 import { requestId, requestRateLimit, sameOriginForStateChanges } from "./middleware/security.js";
 import { query } from "./config/db.js";
@@ -161,7 +162,7 @@ app.use("/api/v1", membershipDocumentsRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-Promise.all([ensureUploadDirectories(), ensurePartnerUploadDirectory(), ensureHeroUploadDirectory(), ensureAdminSchemaExtensions(), cleanupExpiredSessions()]).then(() => {
+Promise.all([ensureUploadDirectories(), ensurePartnerUploadDirectory(), ensureHeroUploadDirectory(), ensureCmsUploadDirectory(), ensureAdminSchemaExtensions(), cleanupExpiredSessions()]).then(() => {
   setInterval(cleanupExpiredSessions, 6 * 60 * 60 * 1000).unref();
   app.listen(env.port, () => {
     console.log(`ETEF API running on port ${env.port}`);
